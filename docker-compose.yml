@@ -1,0 +1,46 @@
+# Voice Forms — one-command deploy for a VPS
+#
+#   cp .env.example .env   # set GROQ_API_KEY, ADMIN_PASSWORD
+#   docker compose up -d --build
+#
+# App:  http://localhost:3000  (or your reverse proxy → :3000)
+# Data: Docker volume `voice-forms-data` → /data in the container
+
+services:
+  voice-forms:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: voice-forms:latest
+    container_name: voice-forms
+    restart: unless-stopped
+    ports:
+      - "${HOST_PORT:-3000}:3000"
+    environment:
+      PORT: "3000"
+      HOST: "0.0.0.0"
+      DATA_DIR: /data
+      DB_FILE_NAME: /data/voice-forms.db
+      # From project `.env` (Compose auto-loads it for ${…} substitution)
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      NITRO_PRESET: bun
+    volumes:
+      # Survives rebuilds/restarts: SQLite DB + uploaded voice/images
+      - voice-forms-data:/data
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bun",
+          "-e",
+          "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+volumes:
+  voice-forms-data:
+    name: voice-forms-data
